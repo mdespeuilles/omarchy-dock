@@ -103,6 +103,33 @@ Item {
     return value
   }
 
+  // Omarchy 4.6 replaced hidden-entries.sh, which printed one hidden id per
+  // line, with desktop-entries.sh, which tags each line: "hidden<TAB>id",
+  // "dock-click<TAB>mode<TAB>id". Read both: a tagged line counts only when it
+  // is a "hidden" one, a bare line is the older format.
+  function hiddenIdsFromScan(rawText) {
+    var out = ({})
+    var lines = String(rawText || "").split(/\n/)
+    for (var i = 0; i < lines.length; i++) {
+      var fields = lines[i].split("\t")
+      if (fields.length > 1 && fields[0] !== "hidden") continue
+      var id = root.normalizeId(fields[fields.length - 1])
+      if (id.length > 0) out[id] = true
+    }
+    return out
+  }
+
+  function desktopScanCommand() {
+    var desktop = Util.shellQuote([Quickshell.env("XDG_CURRENT_DESKTOP"),
+      Quickshell.env("XDG_SESSION_DESKTOP"), Quickshell.env("DESKTOP_SESSION")]
+      .filter(function (v) { return String(v || "").length > 0 }).join(":"))
+    var services = root.omarchyPath + "/shell/services/"
+    var current = Util.shellQuote(services + "desktop-entries.sh")
+    var legacy = Util.shellQuote(services + "hidden-entries.sh")
+    return "if [[ -f " + current + " ]]; then bash " + current + " " + desktop
+      + "; else bash " + legacy + " " + desktop + "; fi"
+  }
+
   function idsFromLines(rawText) {
     var out = ({})
     var lines = String(rawText || "").split(/\n/)
@@ -151,17 +178,14 @@ Item {
   // trigger the next one and pin a core at idle.
   Process {
     id: desktopHiddenScan
-    command: ["bash", "-c", Util.shellQuote(root.omarchyPath + "/shell/services/hidden-entries.sh")
-      + " " + Util.shellQuote([Quickshell.env("XDG_CURRENT_DESKTOP"),
-        Quickshell.env("XDG_SESSION_DESKTOP"), Quickshell.env("DESKTOP_SESSION")]
-        .filter(function (v) { return String(v || "").length > 0 }).join(":"))]
+    command: ["bash", "-c", root.desktopScanCommand()]
     stdout: SplitParser { onRead: function (line) { desktopHiddenOutput.text += line + "\n" } }
     onStarted: desktopHiddenOutput.text = ""
     // A future omarchy may move or drop that script. Losing the filter costs
     // the panel a few entries it should have hidden; it must not cost the dock
     // its icons, so a failed scan just clears the filter.
     onExited: {
-      root.desktopHiddenIds = root.idsFromLines(desktopHiddenOutput.text)
+      root.desktopHiddenIds = root.hiddenIdsFromScan(desktopHiddenOutput.text)
       root.appsChanged()
     }
   }

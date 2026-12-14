@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "DockModel.js" as DockModel
 
@@ -484,8 +485,8 @@ Item {
           implicitWidth: Math.max(root.slotSize, dockRow.implicitWidth + root.panelPadding * 2)
           implicitHeight: root.panelHeight
           radius: Style.cornerRadius
-          color: Color.popups.background
-          borderSpec: Border.surfaceSpec("popups", "border", Color.popups.border, 1)
+          color: Commons.Color.popups.background
+          borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, 1)
 
           Row {
             id: dockRow
@@ -529,7 +530,7 @@ Item {
                       width: Math.max(Style.space(3), Math.round(root.iconSize * 0.145))
                       height: width
                       radius: width / 2
-                      color: Color.popups.text
+                      color: Commons.Color.popups.text
                       opacity: appsMouse.containsMouse || appPanel.opened ? 1.0 : 0.75
                     }
                   }
@@ -564,7 +565,7 @@ Item {
                 width: Math.max(1, Style.space(1))
                 height: Math.round(root.slotSize * 0.5)
                 radius: width / 2
-                color: Util.alpha(Color.popups.text, 0.22)
+                color: Util.alpha(Commons.Color.popups.text, 0.22)
               }
             }
 
@@ -636,7 +637,7 @@ Item {
                   width: Math.max(1, Style.space(1))
                   height: Math.round(root.slotSize * 0.5)
                   radius: width / 2
-                  color: Util.alpha(Color.popups.text, 0.22)
+                  color: Util.alpha(Commons.Color.popups.text, 0.22)
                 }
 
                 Rectangle {
@@ -694,7 +695,7 @@ Item {
                       width: (lead && slot.focused) ? Style.space(8) : Style.space(3)
                       height: Style.space(3)
                       radius: height / 2
-                      color: slot.focused ? Color.accent : Util.alpha(Color.popups.text, 0.45)
+                      color: slot.focused ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.45)
 
                       Behavior on width {
                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
@@ -840,8 +841,8 @@ Item {
             id: tooltipBubble
             implicitWidth: tooltipLabel.implicitWidth + Style.space(20)
             implicitHeight: tooltipLabel.implicitHeight + Style.space(14)
-            color: Color.tooltip.background
-            borderSpec: Border.surfaceSpec("tooltip", "border", Color.tooltip.border, 1)
+            color: Commons.Color.tooltip.background
+            borderSpec: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, 1)
             radius: Style.cornerRadius
 
             Text {
@@ -849,7 +850,7 @@ Item {
               anchors.centerIn: parent
               text: root.hoverText
               textFormat: Text.PlainText
-              color: Color.tooltip.text
+              color: Commons.Color.tooltip.text
               font.family: Style.font.family
               font.pixelSize: Style.font.body
             }
@@ -898,8 +899,8 @@ Item {
             id: menuCard
             implicitWidth: Math.max(Style.space(180), menuColumn.implicitWidth + Style.space(12))
             implicitHeight: menuColumn.implicitHeight + Style.space(12)
-            color: Color.menu.background
-            borderSpec: Border.surfaceSpec("menu", "border", Color.menu.border, 1)
+            color: Commons.Color.menu.background
+            borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, 1)
             radius: Style.cornerRadius
 
             Column {
@@ -915,7 +916,7 @@ Item {
                 text: root.menuTitle
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                color: Util.alpha(Color.menu.text, 0.55)
+                color: Util.alpha(Commons.Color.menu.text, 0.55)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
               }
@@ -936,7 +937,7 @@ Item {
                   width: menuColumn.width
                   height: visible ? Style.spacing.popupRowHeight : 0
                   radius: Math.max(Style.space(4), Style.cornerRadius / 2)
-                  color: rowMouse.containsMouse ? Color.menu.selectedBackground : "transparent"
+                  color: rowMouse.containsMouse ? Commons.Color.menu.selectedBackground : "transparent"
 
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -947,7 +948,7 @@ Item {
                     text: menuRow.modelData.label
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: rowMouse.containsMouse ? Color.menu.selectedText : Color.menu.text
+                    color: rowMouse.containsMouse ? Commons.Color.menu.selectedText : Commons.Color.menu.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                   }

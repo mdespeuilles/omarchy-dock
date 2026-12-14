@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The dock's settings card, opened by right-clicking the applications button.
@@ -77,7 +78,7 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: Color.menu.scrim
+      color: Commons.Color.menu.scrim
     }
 
     MouseArea {
@@ -95,8 +96,8 @@ Item {
       implicitHeight: content.implicitHeight + card.contentTopInset + card.contentBottomInset
       height: implicitHeight
       radius: Style.cornerRadius
-      color: Color.menu.background
-      borderSpec: Border.surfaceSpec("menu", "border", Color.menu.border, 1)
+      color: Commons.Color.menu.background
+      borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, 1)
       padding: Style.spacing.panelPadding
 
       MouseArea {
@@ -133,7 +134,7 @@ Item {
         Text {
           text: "Dock"
           textFormat: Text.PlainText
-          color: Color.menu.text
+          color: Commons.Color.menu.text
           font.family: Style.font.family
           font.pixelSize: Style.font.heading
         }
@@ -153,7 +154,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: "Applications button"
               textFormat: Text.PlainText
-              color: Color.menu.text
+              color: Commons.Color.menu.text
               font.family: Style.font.family
               font.pixelSize: Style.font.body
             }
@@ -175,7 +176,7 @@ Item {
               : "Hidden. Right click the dock itself — anywhere but an icon — to open these settings again, or run “omarchy-shell dock settings”. The grid is “omarchy-shell dock apps”."
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: Util.alpha(Color.menu.text, 0.6)
+            color: Util.alpha(Commons.Color.menu.text, 0.6)
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
           }
@@ -190,7 +191,7 @@ Item {
           Text {
             text: "Height"
             textFormat: Text.PlainText
-            color: Color.menu.text
+            color: Commons.Color.menu.text
             font.family: Style.font.family
             font.pixelSize: Style.font.body
           }
@@ -206,7 +207,7 @@ Item {
             text: "Icons " + root.iconSize + "px — reserves " + root.stripHeight + "px of screen height."
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: Util.alpha(Color.menu.text, 0.6)
+            color: Util.alpha(Commons.Color.menu.text, 0.6)
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
           }

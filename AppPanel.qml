@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The full-screen application grid the dock's leading button opens.
@@ -169,7 +170,7 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: Color.menu.scrim
+      color: Commons.Color.menu.scrim
     }
 
     // Click anywhere outside the card to dismiss. Armed only once focus has
@@ -188,8 +189,8 @@ Item {
       width: panel.cardWidth
       height: panel.cardHeight
       radius: Style.cornerRadius
-      color: Color.menu.background
-      borderSpec: Border.surfaceSpec("menu", "border", Color.menu.border, 1)
+      color: Commons.Color.menu.background
+      borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, 1)
       padding: Style.spacing.panelPadding
 
       // Swallow clicks that land on the card itself so they do not reach the
@@ -257,7 +258,7 @@ Item {
           Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "⌕"
-            color: Color.menu.text
+            color: Commons.Color.menu.text
             opacity: 0.5
             font.family: Style.font.family
             font.pixelSize: Style.font.heading
@@ -268,7 +269,7 @@ Item {
             width: searchRow.width - Style.space(34)
             text: root.filterText || "Type to search applications…"
             textFormat: Text.PlainText
-            color: Color.menu.text
+            color: Commons.Color.menu.text
             opacity: root.filterText ? 1 : 0.5
             font.family: Style.font.family
             font.pixelSize: Style.font.heading
@@ -279,7 +280,7 @@ Item {
         Rectangle {
           width: parent.width
           height: Math.max(1, Style.space(1))
-          color: Util.alpha(Color.menu.text, 0.15)
+          color: Util.alpha(Commons.Color.menu.text, 0.15)
         }
 
         // -------------------------------------------------------- grid
@@ -359,9 +360,9 @@ Item {
                     width: Style.space(10)
                     height: width
                     radius: width / 2
-                    color: Color.accent
+                    color: Commons.Color.accent
                     border.width: Math.max(1, Style.space(1))
-                    border.color: Color.menu.background
+                    border.color: Commons.Color.menu.background
                   }
                 }
 
@@ -370,7 +371,7 @@ Item {
                   text: tile.modelData ? String(tile.modelData.name || tile.modelData.id) : ""
                   textFormat: Text.PlainText
                   horizontalAlignment: Text.AlignHCenter
-                  color: Color.menu.text
+                  color: Commons.Color.menu.text
                   font.family: Style.font.family
                   font.pixelSize: Style.font.bodySmall
                   elide: Text.ElideRight
@@ -410,7 +411,7 @@ Item {
               ? "No application matches “" + root.filterText + "”"
               : "No applications found"
             textFormat: Text.PlainText
-            color: Util.alpha(Color.menu.text, 0.6)
+            color: Util.alpha(Commons.Color.menu.text, 0.6)
             font.family: Style.font.family
             font.pixelSize: Style.font.body
           }
@@ -431,8 +432,8 @@ Item {
         width: implicitWidth
         height: implicitHeight
         radius: Math.max(Style.space(6), Style.cornerRadius)
-        color: Color.menu.background
-        borderSpec: Border.surfaceSpec("menu", "border", Color.menu.border, 1)
+        color: Commons.Color.menu.background
+        borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, 1)
 
         Column {
           id: menuColumn
@@ -457,7 +458,7 @@ Item {
               width: menuColumn.width
               height: Style.spacing.popupRowHeight
               radius: Math.max(Style.space(4), Style.cornerRadius / 2)
-              color: rowMouse.containsMouse ? Color.menu.selectedBackground : "transparent"
+              color: rowMouse.containsMouse ? Commons.Color.menu.selectedBackground : "transparent"
 
               Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -468,7 +469,7 @@ Item {
                 text: menuRow.modelData.label
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                color: rowMouse.containsMouse ? Color.menu.selectedText : Color.menu.text
+                color: rowMouse.containsMouse ? Commons.Color.menu.selectedText : Commons.Color.menu.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
               }

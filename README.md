@@ -9,7 +9,7 @@ machinery other docks carry.
 
 ## Requirements
 
-- Omarchy 4 (the Quickshell-based `omarchy-shell`)
+- Omarchy 4.0 through 4.6 (the Quickshell-based `omarchy-shell`)
 - Hyprland — window matching and focus go through its toplevel list
 
 ## Install
@@ -26,11 +26,16 @@ and the script copies it into place (`--link` symlinks instead, handy to try
 but not to develop against — the shell watches the plugins folder without
 following links).
 
+Omarchy 4.6 ships a dock of its own, `omarchy.dock`. `install.sh` disables it
+so the two do not stack on the same edge; `omarchy plugin enable omarchy.dock`
+brings it back after you uninstall this one.
+
 To uninstall:
 
 ```bash
 omarchy plugin disable mdespeuilles.dock
 rm -rf ~/.config/omarchy/plugins/mdespeuilles.dock
+omarchy plugin enable omarchy.dock   # Omarchy 4.6: the built-in dock, if you want it back
 ```
 
 ## Behaviour

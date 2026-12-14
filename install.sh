@@ -40,6 +40,14 @@ fi
 omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
 omarchy plugin enable "$id" || true
 
+# Omarchy 4.6 ships a dock of its own (omarchy.dock). Two docks on the same
+# edge make no sense, so turn the built-in one off; on Omarchy 4.0-4.5 it does
+# not exist and this is a no-op. `omarchy plugin enable omarchy.dock` brings it
+# back.
+if omarchy-shell shell setPluginEnabled omarchy.dock false 2>/dev/null | grep -qx ok; then
+  echo "Disabled the built-in Omarchy dock (omarchy.dock)."
+fi
+
 echo
 echo "Reserved strip along the bottom edge. If it does not show up yet:"
 echo "  omarchy restart shell"
