@@ -45,7 +45,8 @@ omarchy plugin enable omarchy.dock   # Omarchy 4.6: the built-in dock, if you wa
 - **Left click** — launches the app if it has no window, and Hyprland opens it
   on the workspace you are looking at. If it already has windows, the click
   raises one; clicking again raises the next, so a two-window app takes two
-  clicks to walk rather than raising the same window twice.
+  clicks to walk rather than raising the same window twice. The pointer
+  stays on the dock: Hyprland would otherwise throw it to the window's centre.
 - **Middle click** — always a new instance, even when the app is already open.
 - **Right click** — New window / Pin to dock / Unpin from dock / Quit. Quit
   closes every window of the app, so it says how many when there is more than

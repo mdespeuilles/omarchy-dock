@@ -245,7 +245,39 @@ Item {
       return
     }
     var next = DockModel.nextToplevel(item.toplevels, root.activeToplevel)
-    if (next) next.activate()
+    if (next) root.raise(next)
+  }
+
+  // Hyprland's address for a Wayland toplevel, "0x…", or "" when it has none.
+  function hyprlandAddress(toplevel) {
+    var list = Hyprland.toplevels.values || []
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].wayland !== toplevel) continue
+      var address = String(list[i].address || "").trim()
+      if (address.length > 0 && address.indexOf("0x") !== 0) address = "0x" + address
+      return /^0x[0-9a-f]+$/i.test(address) ? address : ""
+    }
+    return ""
+  }
+
+  // Focus a window and leave the pointer where it was. Omarchy keeps
+  // cursor:no_warps off and warp_on_change_workspace on, so focusing a window
+  // throws the pointer to its centre, away from the dock the user is aiming at.
+  // Reading the position, focusing and moving the pointer back happen in one Lua
+  // chunk, before Hyprland draws a frame, so the pointer is never seen to move.
+  // The address is checked against a strict pattern before it reaches Lua.
+  function raise(toplevel) {
+    var address = root.hyprlandAddress(toplevel)
+    if (address.length === 0) {
+      toplevel.activate()
+      return
+    }
+    var target = "{ window = \"address:" + address + "\" }"
+    Quickshell.execDetached(["hyprctl", "eval",
+      "local p = hl.get_cursor_pos() "
+      + "hl.dispatch(hl.dsp.focus(" + target + ")) "
+      + "hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:" + address + "\" })) "
+      + "if p then hl.dispatch(hl.dsp.cursor.move({ x = p.x, y = p.y })) end"])
   }
 
   function quitApp(item) {
