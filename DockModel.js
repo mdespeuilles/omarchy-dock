@@ -71,6 +71,61 @@ function separatorIndex(items) {
   return -1
 }
 
+// A web app's window is named "<browser>-<address>": Chromium writes
+// chrome-app.hey.com__-Default, Brave brave-app.hey.com__-Default. Omarchy's
+// launchers declare the chrome- form as StartupWMClass whatever the browser,
+// so the browser part is left out of the comparison. Returns the address part,
+// "app.hey.com__-Default", or "" for an id that is no web app's.
+function webAppAddress(windowClass) {
+  var id = String(windowClass || "")
+  var dash = id.indexOf("-")
+  var hostEnd = id.indexOf("__")
+  if (dash <= 0 || hostEnd <= dash + 1) return ""
+  return id.slice(dash + 1)
+}
+
+// The desktop entry a web app's window belongs to. The entry naming the same
+// address wins; failing that, one on the same host claims it, for a window
+// opened further into the app (a compose window, a meeting) than the address
+// the launcher names. Entries are { id, startupClass }.
+function webAppEntryId(appId, entries) {
+  var address = webAppAddress(appId)
+  if (!address) return ""
+  var host = address.slice(0, address.indexOf("__") + 2)
+  var list = entries || []
+  var sameHost = ""
+  for (var i = 0; i < list.length; i++) {
+    var other = webAppAddress(list[i].startupClass)
+    if (!other) continue
+    if (other === address) return list[i].id
+    if (!sameHost && other.indexOf(host) === 0) sameHost = list[i].id
+  }
+  return sameHost
+}
+
+// A terminal app's window carries the app id its launcher handed the terminal,
+// which no desktop entry names as its class. The entry passing that app id
+// claims it, and so does a terminal entry for the command Omarchy's TUI
+// launcher named it after (org.omarchy.nvim for nvim). Entries are
+// { id, execString, command, runInTerminal }.
+function claimingEntryId(appId, entries) {
+  var id = String(appId || "")
+  if (!id) return ""
+  var list = entries || []
+  var flag = "--app-id=" + id
+  for (var i = 0; i < list.length; i++) {
+    var words = String(list[i].execString || "").split(/\s+/)
+    if (words.indexOf(flag) >= 0) return list[i].id
+  }
+  if (id.indexOf("org.omarchy.") !== 0) return ""
+  var command = id.slice("org.omarchy.".length)
+  for (var j = 0; j < list.length; j++) {
+    var program = String((list[j].command || [])[0] || "")
+    if (list[j].runInTerminal && program.slice(program.lastIndexOf("/") + 1) === command) return list[j].id
+  }
+  return ""
+}
+
 // Which of an app's windows a left click brings forward, ranked the way
 // Omarchy's own dock ranks them: one on the workspace in front of the user,
 // then one minimized to the dock (the dock is the only way back to it), then

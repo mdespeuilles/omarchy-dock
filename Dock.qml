@@ -103,10 +103,39 @@ Item {
     return out
   }
 
+  // The entries that can claim a window named after something other than
+  // themselves; see resolveEntry. Rebuilt when the installed apps change.
+  readonly property var webAppEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      if (DockModel.webAppAddress(values[i].startupClass))
+        out.push({ id: values[i].id, startupClass: String(values[i].startupClass) })
+    }
+    return out
+  }
+
+  readonly property var terminalEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0)
+        out.push({ id: entry.id, execString: entry.execString, command: entry.command, runInTerminal: entry.runInTerminal })
+    }
+    return out
+  }
+
   // Hyprland reports app ids that only mostly match desktop ids — "Brave-browser"
   // for "brave-browser", a WM class for an entry that declares StartupWMClass.
   // byId is the fast exact path; heuristicLookup is the one that knows about
   // those, and is the reason a running app finds its pinned slot at all.
+  //
+  // Two kinds of window are no entry's class at all: a web app's, named after
+  // its browser and address, and a terminal app's, named by its launcher. The
+  // entries that claim them are asked before the heuristic, which would
+  // otherwise settle for the nearest name or nothing, leaving the slot with
+  // the generic icon.
   function resolveEntry(appId) {
     var id = DockModel.normalizeId(appId)
     if (id.length === 0) return null
@@ -114,6 +143,14 @@ Item {
       var exact = DesktopEntries.byId(id)
       if (exact) return exact
     } catch (e) {}
+    var claimed = DockModel.webAppEntryId(id, root.webAppEntries)
+      || DockModel.claimingEntryId(id, root.terminalEntries)
+    if (claimed) {
+      try {
+        var claiming = DesktopEntries.byId(claimed)
+        if (claiming) return claiming
+      } catch (e3) {}
+    }
     try {
       var found = DesktopEntries.heuristicLookup(id)
       if (found) return found
