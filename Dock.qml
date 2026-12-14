@@ -76,6 +76,10 @@ Item {
   // ------------------------------------------------------- window state
 
   readonly property var activeToplevel: ToplevelManager.activeToplevel
+  // Quickshell fills Hyprland's toplevel list only once something binds to it;
+  // read only inside a function, it stays empty. This binding keeps it live for
+  // hyprlandAddress().
+  readonly property var hyprlandToplevels: Hyprland.toplevels.values
   property var items: []
 
   // How many slots at the head of the row are pinned, which is how far a drag
@@ -250,7 +254,7 @@ Item {
 
   // Hyprland's address for a Wayland toplevel, "0x…", or "" when it has none.
   function hyprlandAddress(toplevel) {
-    var list = Hyprland.toplevels.values || []
+    var list = root.hyprlandToplevels || []
     for (var i = 0; i < list.length; i++) {
       if (list[i].wayland !== toplevel) continue
       var address = String(list[i].address || "").trim()

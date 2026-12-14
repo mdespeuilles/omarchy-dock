@@ -51,3 +51,7 @@ fi
 echo
 echo "Reserved strip along the bottom edge. If it does not show up yet:"
 echo "  omarchy restart shell"
+echo
+echo "Updating? The shell keeps the dock loaded and does not swap in new code"
+echo "on its own, even with omarchy-shell shell reloadPlugins. Restart it:"
+echo "  omarchy restart shell"
