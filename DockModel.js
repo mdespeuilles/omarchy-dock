@@ -71,17 +71,39 @@ function separatorIndex(items) {
   return -1
 }
 
-// Left-clicking a running app walks its windows rather than always raising the
-// same one: a second click on a two-window app should get you the other window,
-// not a no-op on the one already focused.
-function nextToplevel(toplevels, active) {
-  if (!toplevels || toplevels.length === 0) return null
-  if (toplevels.length === 1) return toplevels[0]
-  var idx = -1
-  for (var i = 0; i < toplevels.length; i++)
-    if (toplevels[i] === active) { idx = i; break }
-  if (idx === -1) return toplevels[0]
-  return toplevels[(idx + 1) % toplevels.length]
+// Which of an app's windows a left click brings forward, ranked the way
+// Omarchy's own dock ranks them: one on the workspace in front of the user,
+// then one minimized to the dock (the dock is the only way back to it), then
+// one elsewhere. Clicking again walks on from the focused one. Each window is
+// { minimized, workspaceId, activated }; returns an index, or -1 for none.
+function pickWindow(windows, workspaceId) {
+  var list = windows || []
+  if (list.length === 0) return -1
+
+  function rank(window) {
+    if (window.minimized) return 1
+    return window.workspaceId === workspaceId ? 0 : 2
+  }
+
+  var order = list.map(function (window, index) { return index })
+  order.sort(function (a, b) { return rank(list[a]) - rank(list[b]) || a - b })
+
+  for (var i = 0; i < order.length; i++) {
+    if (list[order[i]].activated) return order[(i + 1) % order.length]
+  }
+  return order[0]
+}
+
+// The dots under an app: filled for its windows on screen, hollow for those
+// minimized to the dock, three at most and the filled ones first.
+function indicatorDots(windowCount, minimizedCount) {
+  var minimized = Math.max(0, Math.min(minimizedCount, windowCount))
+  var shown = Math.min(windowCount - minimized, 3)
+  var hollow = Math.min(3 - shown, minimized)
+  var dots = []
+  for (var i = 0; i < shown; i++) dots.push(false)
+  for (var j = 0; j < hollow; j++) dots.push(true)
+  return dots
 }
 
 function withPin(pinned, id) {

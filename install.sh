@@ -48,6 +48,16 @@ if omarchy-shell shell setPluginEnabled omarchy.dock false 2>/dev/null | grep -q
   echo "Disabled the built-in Omarchy dock (omarchy.dock)."
 fi
 
+# Omarchy 4.6's Super + M parks a window on special:minimized for the dock to
+# bring back, but only while Omarchy's dock setting is not "off": without a
+# dock there would be nowhere to bring it back from. This dock brings it back,
+# so the setting goes to "always", which is what this dock does anyway.
+if command -v omarchy-dock >/dev/null 2>&1 && [[ $(omarchy-dock visibility 2>/dev/null) == off ]]; then
+  if omarchy-dock visibility always >/dev/null 2>&1; then
+    echo "Set Omarchy's dock visibility to always, so Super + M minimizes to this dock."
+  fi
+fi
+
 echo
 echo "Reserved strip along the bottom edge. If it does not show up yet:"
 echo "  omarchy restart shell"

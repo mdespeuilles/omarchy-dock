@@ -48,6 +48,16 @@ omarchy plugin enable omarchy.dock   # Omarchy 4.6: the built-in dock, if you wa
   clicks to walk rather than raising the same window twice. The pointer
   stays on the dock: Hyprland would otherwise throw it to the window's centre.
 - **Middle click** — always a new instance, even when the app is already open.
+- **Super + M** — Omarchy's own binding minimizes the focused window to the
+  dock (so do the minimize buttons of floating-window titlebars). As on macOS,
+  it waits at the right end of the dock, past a divider, as a still of itself
+  with its app's icon in the corner; the newest is rightmost. Click the
+  thumbnail, or the app, to bring it back where it was: to the workspace it
+  left, on the same side of the tiling it left, focused — which takes you to
+  that workspace. A floating window keeps its position and size. The
+  app's dot for it turns into a hollow ring meanwhile. A click picks a window on the current workspace first, then a
+  minimized one, then one elsewhere. Omarchy only minimizes while its dock
+  setting is not `off`, so `install.sh` sets `omarchy dock visibility always`.
 - **Right click** — New window / Pin to dock / Unpin from dock / Quit. Quit
   closes every window of the app, so it says how many when there is more than
   one. Right-clicking the same icon again closes the menu, right-clicking

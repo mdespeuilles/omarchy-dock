@@ -230,7 +230,10 @@ Item {
     function onValuesChanged() { rebuildDebounce.restart() }
   }
 
-  Component.onCompleted: root.rebuild()
+  Component.onCompleted: {
+    root.rebuild()
+    placesScan.running = true
+  }
 
   // ------------------------------------------------------------- actions
 
@@ -248,21 +251,175 @@ Item {
       root.launch(item)
       return
     }
-    var next = DockModel.nextToplevel(item.toplevels, root.activeToplevel)
-    if (next) root.raise(next)
+    var monitor = Hyprland.focusedMonitor
+    var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    var index = DockModel.pickWindow(item.toplevels.map(function (toplevel) {
+      var window = root.hyprlandToplevelFor(toplevel)
+      return {
+        minimized: root.isMinimized(toplevel),
+        workspaceId: window && window.workspace ? window.workspace.id : -1,
+        activated: toplevel === root.activeToplevel
+      }
+    }), workspaceId)
+    if (index >= 0) root.raise(item.toplevels[index])
+  }
+
+  // Omarchy's Super + M (omarchy-hyprland-window-minimize) parks the window on
+  // this special workspace and leaves it to the dock to bring back.
+  readonly property string minimizedWorkspace: "special:minimized"
+
+  // Hyprland's record of a Wayland toplevel: its address and workspace.
+  function hyprlandToplevelFor(toplevel) {
+    var list = root.hyprlandToplevels || []
+    for (var i = 0; i < list.length; i++)
+      if (list[i].wayland === toplevel) return list[i]
+    return null
   }
 
   // Hyprland's address for a Wayland toplevel, "0x…", or "" when it has none.
   function hyprlandAddress(toplevel) {
+    var window = root.hyprlandToplevelFor(toplevel)
+    if (!window) return ""
+    var address = String(window.address || "").trim()
+    if (address.length > 0 && address.indexOf("0x") !== 0) address = "0x" + address
+    return /^0x[0-9a-f]+$/i.test(address) ? address : ""
+  }
+
+  // Windows minimized to the dock, by Hyprland address, oldest first: the one
+  // minimized last lands at the right end, as on macOS. A ListModel rather than
+  // an array, so a thumbnail already shown is kept, not rebuilt and captured
+  // again, whenever another window comes or goes.
+  ListModel { id: minimizedModel }
+
+  readonly property var minimizedAddresses: {
+    var out = []
     var list = root.hyprlandToplevels || []
     for (var i = 0; i < list.length; i++) {
-      if (list[i].wayland !== toplevel) continue
-      var address = String(list[i].address || "").trim()
-      if (address.length > 0 && address.indexOf("0x") !== 0) address = "0x" + address
-      return /^0x[0-9a-f]+$/i.test(address) ? address : ""
+      var window = list[i]
+      if (!window.wayland || !window.workspace || window.workspace.name !== root.minimizedWorkspace) continue
+      var address = root.hyprlandAddress(window.wayland)
+      if (address.length > 0) out.push(address)
     }
-    return ""
+    return out
   }
+
+  onMinimizedAddressesChanged: {
+    var now = root.minimizedAddresses
+    for (var i = minimizedModel.count - 1; i >= 0; i--)
+      if (now.indexOf(minimizedModel.get(i).address) < 0) minimizedModel.remove(i)
+    for (var j = 0; j < now.length; j++) {
+      var known = false
+      for (var k = 0; k < minimizedModel.count; k++)
+        if (minimizedModel.get(k).address === now[j]) { known = true; break }
+      if (!known) minimizedModel.append({ address: now[j] })
+    }
+  }
+
+  // Where each window last sat while on screen, by address: its workspace and
+  // the centre of its box. Omarchy's Super + M only notes the workspace, so the
+  // dock keeps the rest itself, to put a tiled window back on the side it left.
+  // It asks Hyprland after Hyprland reports a change, and never polls; a window
+  // minimized keeps the place it had before.
+  property var windowPlaces: ({})
+  property bool placesScanAgain: false
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      switch (event ? String(event.name) : "") {
+      case "activewindowv2":
+      case "openwindow":
+      case "closewindow":
+      case "movewindowv2":
+      case "changefloatingmode":
+      case "fullscreen":
+      case "workspacev2":
+        placesTimer.restart()
+      }
+    }
+  }
+
+  Timer {
+    id: placesTimer
+    interval: 80
+    onTriggered: {
+      if (placesScan.running) root.placesScanAgain = true
+      else placesScan.running = true
+    }
+  }
+
+  Process {
+    id: placesScan
+    command: ["hyprctl", "clients", "-j"]
+    stdout: StdioCollector { id: placesOutput }
+    onExited: {
+      root.recordPlaces(placesOutput.text)
+      if (root.placesScanAgain) {
+        root.placesScanAgain = false
+        placesScan.running = true
+      }
+    }
+  }
+
+  function recordPlaces(raw) {
+    var clients
+    try { clients = JSON.parse(String(raw || "")) } catch (e) { return }
+    if (!Array.isArray(clients)) return
+    var next = ({})
+    for (var i = 0; i < clients.length; i++) {
+      var c = clients[i]
+      var address = String(c.address || "")
+      if (!/^0x[0-9a-f]+$/i.test(address)) continue
+      var workspace = c.workspace || {}
+      if (Number(workspace.id) >= 1 && Array.isArray(c.at) && Array.isArray(c.size)) {
+        next[address] = {
+          workspace: Number(workspace.id),
+          x: Math.round(c.at[0] + c.size[0] / 2),
+          y: Math.round(c.at[1] + c.size[1] / 2),
+          floating: c.floating === true
+        }
+      } else if (root.windowPlaces[address]) {
+        // Minimized, or on another special workspace: keep where it was.
+        next[address] = root.windowPlaces[address]
+      }
+    }
+    root.windowPlaces = next
+  }
+
+  function toplevelForAddress(address) {
+    var list = root.hyprlandToplevels || []
+    for (var i = 0; i < list.length; i++)
+      if (list[i].wayland && root.hyprlandAddress(list[i].wayland) === address) return list[i].wayland
+    return null
+  }
+
+  // Read from bindings, so a window minimized or brought back redraws its dots.
+  function isMinimized(toplevel) {
+    var window = root.hyprlandToplevelFor(toplevel)
+    return !!(window && window.workspace && window.workspace.name === root.minimizedWorkspace)
+  }
+
+  // A restored window is simply there again rather than animating in; its
+  // animations come back once it has landed, as Omarchy's dock does.
+  property var pendingNoAnimUnsets: []
+
+  Timer {
+    id: noAnimUnsetTimer
+    interval: 400
+    onTriggered: root.flushNoAnimUnsets()
+  }
+
+  function flushNoAnimUnsets() {
+    noAnimUnsetTimer.stop()
+    var addresses = root.pendingNoAnimUnsets
+    root.pendingNoAnimUnsets = []
+    for (var i = 0; i < addresses.length; i++)
+      Quickshell.execDetached(["hyprctl", "eval", "hl.dispatch(hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", window = \"address:" + addresses[i] + "\" }))"])
+  }
+
+  // Reloaded or disabled within the delay, never leave a window without its
+  // animations.
+  Component.onDestruction: root.flushNoAnimUnsets()
 
   // Focus a window and leave the pointer where it was. Omarchy keeps
   // cursor:no_warps off and warp_on_change_workspace on, so focusing a window
@@ -270,18 +427,67 @@ Item {
   // Reading the position, focusing and moving the pointer back happen in one Lua
   // chunk, before Hyprland draws a frame, so the pointer is never seen to move.
   // The address is checked against a strict pattern before it reaches Lua.
+  //
+  // A window minimized to the dock goes back where it was: to the workspace it
+  // left (Omarchy's minimize tags it with that, and the dock remembers it too),
+  // without animating in. Hyprland keeps a floating window's place by itself;
+  // a tiled one lands wherever the layout puts a new window, so if that is not
+  // where it was, it swaps with the window now sitting there. Focusing it then
+  // takes the user to that workspace.
   function raise(toplevel) {
     var address = root.hyprlandAddress(toplevel)
     if (address.length === 0) {
       toplevel.activate()
       return
     }
-    var target = "{ window = \"address:" + address + "\" }"
-    Quickshell.execDetached(["hyprctl", "eval",
-      "local p = hl.get_cursor_pos() "
-      + "hl.dispatch(hl.dsp.focus(" + target + ")) "
-      + "hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:" + address + "\" })) "
-      + "if p then hl.dispatch(hl.dsp.cursor.move({ x = p.x, y = p.y })) end"])
+    var window = "window = \"address:" + address + "\""
+    var bringForward = "hl.dispatch(hl.dsp.focus({ " + window + " })) "
+      + "hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", " + window + " })) "
+    var chunk = "local p = hl.get_cursor_pos() "
+    if (root.isMinimized(toplevel)) {
+      // Only numbers from the dock's own record go into the chunk.
+      var place = root.windowPlaces[address] || null
+      var fallback = place && place.workspace >= 1 ? "\"" + Math.round(place.workspace) + "\"" : "nil"
+      var ox = place && !place.floating ? String(Math.round(place.x)) : "nil"
+      var oy = place && !place.floating ? String(Math.round(place.y)) : "nil"
+      chunk += "local W = \"address:" + address + "\" "
+        + "local me = hl.get_window(W) "
+        + "local ws = nil "
+        + "if me then "
+        + "  local tags = me.tags "
+        + "  if type(tags) ~= \"table\" then tags = { tags } end "
+        + "  for _, t in pairs(tags) do "
+        + "    local n = tostring(t):match(\"^omarchy%-minimized%-from%-(%d+)\") "
+        + "    if n then ws = n end "
+        + "  end "
+        + "end "
+        + "ws = ws or " + fallback + " "
+        + "if not ws then local a = hl.get_active_workspace() if a and a.id >= 1 then ws = tostring(a.id) end end "
+        + "if me and ws then "
+        + "  hl.dispatch(hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + window + " })) "
+        + "  hl.dispatch(hl.dsp.window.move({ workspace = ws, follow = false, " + window + " })) "
+        + "  hl.dispatch(hl.dsp.window.tag({ tag = \"-omarchy-minimized-from-\" .. ws, " + window + " })) "
+        + "  local ox, oy = " + ox + ", " + oy + " "
+        + "  local function holds(w) return ox and w.at.x <= ox and ox < w.at.x + w.size.x and w.at.y <= oy and oy < w.at.y + w.size.y end "
+        + "  local back = hl.get_window(W) "
+        + "  if ox and back and not back.floating and not holds(back) then "
+        + "    for _, o in ipairs(hl.get_workspace_windows(ws)) do "
+        + "      if o.address ~= back.address and not o.floating and holds(o) then "
+        + "        hl.dispatch(hl.dsp.window.swap({ target = \"address:\" .. o.address, " + window + " })) "
+        + "        break "
+        + "      end "
+        + "    end "
+        + "  end "
+        + bringForward
+        + "end "
+      if (root.pendingNoAnimUnsets.indexOf(address) < 0)
+        root.pendingNoAnimUnsets = root.pendingNoAnimUnsets.concat([address])
+      noAnimUnsetTimer.restart()
+    } else {
+      chunk += bringForward
+    }
+    chunk += "if p then hl.dispatch(hl.dsp.cursor.move({ x = p.x, y = p.y })) end"
+    Quickshell.execDetached(["hyprctl", "eval", chunk])
   }
 
   function quitApp(item) {
@@ -529,9 +735,9 @@ Item {
             anchors.centerIn: parent
             spacing: Style.spacing.xxs
 
-            // Leading "all applications" button. Drawn rather than themed from
-            // an icon file: a nine-dot grid in the panel's own text color
-            // follows the theme with nothing to ship or look up.
+            // Leading "all applications" button: the Omarchy mark in the
+            // panel's own text color, so it follows the theme with nothing to
+            // ship or look up.
             Item {
               id: appsSlot
 
@@ -552,24 +758,19 @@ Item {
                   ColorAnimation { duration: 120; easing.type: Easing.OutCubic }
                 }
 
-                Grid {
-                  anchors.centerIn: parent
-                  columns: 3
-                  spacing: Math.max(Style.space(2), Math.round(root.iconSize * 0.115))
-
-                  Repeater {
-                    model: 9
-
-                    delegate: Rectangle {
-                      // Sized well under the app icons: nine solid dots read as
-                      // heavier than a glyph of the same bounding box.
-                      width: Math.max(Style.space(3), Math.round(root.iconSize * 0.145))
-                      height: width
-                      radius: width / 2
-                      color: Commons.Color.popups.text
-                      opacity: appsMouse.containsMouse || appPanel.opened ? 1.0 : 0.75
-                    }
-                  }
+                // The Omarchy mark, the glyph the bar's menu button draws: the
+                // same font and code point, centred on its ink by OpticalGlyph
+                // the way the bar centres its icons. Kept smaller than the app
+                // icons beside it, since a solid mark reads heavier than an
+                // app icon of the same box.
+                OpticalGlyph {
+                  anchors.fill: parent
+                  text: "\ue900"
+                  fontFamily: "omarchy"
+                  fontSize: root.iconSize
+                  paintedSize: Math.round(root.iconSize * 0.65)
+                  color: Commons.Color.popups.text
+                  opacity: appsMouse.containsMouse || appPanel.opened ? 1.0 : 0.75
                 }
               }
 
@@ -618,6 +819,13 @@ Item {
                 readonly property var item: modelData.item
                 readonly property int windowCount: slot.item && slot.item.toplevels ? slot.item.toplevels.length : 0
                 readonly property bool running: slot.windowCount > 0
+                readonly property int minimizedCount: {
+                  if (!slot.running) return 0
+                  var n = 0
+                  for (var i = 0; i < slot.item.toplevels.length; i++)
+                    if (root.isMinimized(slot.item.toplevels[i])) n++
+                  return n
+                }
                 readonly property bool focused: {
                   if (!slot.running || !root.activeToplevel) return false
                   for (var i = 0; i < slot.item.toplevels.length; i++)
@@ -714,7 +922,8 @@ Item {
 
                 // One dot per window, up to three. The focused window's dot is
                 // the accented one, so the dock shows both "how many" and
-                // "which of them you are in".
+                // "which of them you are in". A window minimized to the dock is
+                // a hollow ring after the filled dots.
                 Row {
                   visible: !slot.isSeparator && slot.running
                   anchors.top: slotFill.bottom
@@ -723,15 +932,24 @@ Item {
                   spacing: Style.space(2)
 
                   Repeater {
-                    model: Math.min(slot.windowCount, 3)
+                    model: DockModel.indicatorDots(slot.windowCount, slot.minimizedCount)
 
                     delegate: Rectangle {
                       required property int index
+                      required property bool modelData
                       readonly property bool lead: index === 0
-                      width: (lead && slot.focused) ? Style.space(8) : Style.space(3)
-                      height: Style.space(3)
+                      readonly property bool hollow: modelData
+                      readonly property color dotColor: slot.focused && !hollow
+                        ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.45)
+                      // A ring needs a little more room than a dot to read as
+                      // hollow rather than as a smudge.
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: hollow ? Style.space(5) : ((lead && slot.focused) ? Style.space(8) : Style.space(3))
+                      height: hollow ? Style.space(5) : Style.space(3)
                       radius: height / 2
-                      color: slot.focused ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.45)
+                      color: hollow ? "transparent" : dotColor
+                      border.width: hollow ? 1 : 0
+                      border.color: dotColor
 
                       Behavior on width {
                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
@@ -821,6 +1039,152 @@ Item {
                     if (slot.dragging) root.finishDrag(false)
                   }
                 }
+              }
+            }
+
+            // Divider before the minimized windows, as on macOS. Only there
+            // while there is something to divide.
+            Item {
+              visible: minimizedModel.count > 0 && (root.rows.length > 0 || root.showAppsButton)
+              width: visible ? Style.space(11) : 0
+              height: root.slotSize + root.indicatorRow
+
+              Rectangle {
+                anchors.centerIn: parent
+                width: Math.max(1, Style.space(1))
+                height: Math.round(root.slotSize * 0.5)
+                radius: width / 2
+                color: Util.alpha(Commons.Color.popups.text, 0.22)
+              }
+            }
+
+            // A window minimized to the dock, shown as a still of itself with
+            // its app's icon in the corner. The still is taken once, as the
+            // thumbnail appears: Hyprland still hands over the contents of a
+            // window parked on its hidden workspace. A click brings it back.
+            Repeater {
+              model: minimizedModel
+
+              delegate: Item {
+                id: thumb
+
+                required property string address
+                readonly property var toplevel: root.toplevelForAddress(thumb.address)
+                readonly property var entry: thumb.toplevel ? root.resolveEntry(thumb.toplevel.appId) : null
+
+                // A wide window gets a wider thumbnail, up to half again an
+                // icon, rather than shrinking to a sliver.
+                readonly property real aspect: preview.hasContent && preview.sourceSize.height > 0
+                  ? preview.sourceSize.width / preview.sourceSize.height : 16 / 10
+                readonly property int previewWidth: thumb.aspect >= 1
+                  ? Math.round(Math.min(root.iconSize * 1.5, root.iconSize * thumb.aspect))
+                  : Math.round(root.iconSize * thumb.aspect)
+                readonly property int previewHeight: thumb.aspect >= 1
+                  ? Math.round(thumb.previewWidth / thumb.aspect) : root.iconSize
+
+                width: Math.max(root.slotSize, thumb.previewWidth + root.slotPadding * 2)
+                height: root.slotSize + root.indicatorRow
+
+                // The thumbnail appears as the window is still on its way to
+                // the hidden workspace, and a capture taken then fails. So the
+                // still is taken a moment later, and taken again if it fails.
+                property bool captureReady: false
+                property int captureTries: 0
+                Timer {
+                  id: captureDelay
+                  interval: 250
+                  running: true
+                  onTriggered: thumb.captureReady = true
+                }
+
+                opacity: 0
+                scale: 0.95
+                Component.onCompleted: appear.start()
+                ParallelAnimation {
+                  id: appear
+                  NumberAnimation {
+                    target: thumb; property: "opacity"; to: 1
+                    duration: Style.duration(180); easing.type: Easing.OutCubic
+                  }
+                  NumberAnimation {
+                    target: thumb; property: "scale"; to: 1
+                    duration: Style.duration(180)
+                    easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut
+                  }
+                }
+
+                Rectangle {
+                  id: thumbFill
+                  anchors.top: parent.top
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: thumb.width
+                  height: root.slotSize
+                  radius: Math.max(Style.space(6), root.slotSize * 0.22)
+                  color: thumbMouse.containsMouse ? Style.hoverFill : "transparent"
+
+                  Behavior on color {
+                    ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+                  }
+
+                  ScreencopyView {
+                    id: preview
+                    anchors.centerIn: parent
+                    captureSource: thumb.captureReady ? thumb.toplevel : null
+                    live: false
+                    paintCursor: false
+                    onStopped: {
+                      if (preview.hasContent || thumb.captureTries >= 3) return
+                      thumb.captureTries++
+                      thumb.captureReady = false
+                      captureDelay.restart()
+                    }
+                    width: thumb.previewWidth
+                    height: thumb.previewHeight
+                  }
+
+                  // A hairline frame, so a still as pale as the dock keeps an edge.
+                  Rectangle {
+                    anchors.fill: preview
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Util.alpha(Commons.Color.popups.text, 0.18)
+                  }
+
+                  Image {
+                    anchors.right: preview.right
+                    anchors.bottom: preview.bottom
+                    anchors.rightMargin: -Math.round(width * 0.3)
+                    anchors.bottomMargin: -Math.round(height * 0.3)
+                    width: Math.round(root.iconSize * 0.4)
+                    height: width
+                    source: thumb.entry && root.appLibrary
+                      ? root.appLibrary.iconSource(thumb.entry.icon)
+                      : (thumb.toplevel && root.appLibrary ? root.appLibrary.iconSource(thumb.toplevel.appId) : "")
+                    sourceSize.width: width * 2
+                    sourceSize.height: height * 2
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    asynchronous: true
+                  }
+                }
+
+                MouseArea {
+                  id: thumbMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  acceptedButtons: Qt.LeftButton
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    // With a menu up, the first click is a dismissal like any other.
+                    if (root.menuOpen) { root.closeMenu(); return }
+                    if (thumb.toplevel) root.raise(thumb.toplevel)
+                  }
+                  onEntered: root.showTooltip(thumb, thumb.toplevel
+                    ? (thumb.toplevel.title || (thumb.entry && thumb.entry.name) || thumb.toplevel.appId) : "")
+                  onExited: root.hideTooltip(thumb)
+                }
+
+                Component.onDestruction: root.hideTooltip(thumb)
               }
             }
           }
